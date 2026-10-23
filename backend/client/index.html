@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mes articles</title>
+</head>
+<body>
+  <h1>Mes articles</h1>
+
+  <form id="formulaire">
+    <input id="titre" placeholder="Titre" required>
+    <textarea id="contenu" placeholder="Contenu" required></textarea>
+    <button id="enregistrer" type="submit">Créer l’article</button>
+    <button id="annuler" type="button" hidden>Annuler</button>
+  </form>
+
+  <p id="message">Chargement...</p>
+  <ul id="articles"></ul>
+
+  <script type="module">
+    const message = document.querySelector("#message");
+    const liste = document.querySelector("#articles");
+    const formulaire = document.querySelector("#formulaire");
+    const titre = document.querySelector("#titre");
+    const contenu = document.querySelector("#contenu");
+    const enregistrer = document.querySelector("#enregistrer");
+    const annuler = document.querySelector("#annuler");
+
+    let idEnModification = null;
+    let operationEnCours = false;
+
+    function revenirEnCreation() {
+      idEnModification = null;
+      formulaire.reset();
+      enregistrer.textContent = "Créer l’article";
+      annuler.hidden = true;
+    }
+
+    function verrouillerInterface(verrouille) {
+      operationEnCours = verrouille;
+
+      for (const champ of formulaire.elements) {
+        champ.disabled = verrouille;
+      }
+
+      for (const bouton of liste.querySelectorAll("button")) {
+        bouton.disabled = verrouille;
+      }
+    }
+
+    async function chargerArticles() {
+      const response = await fetch("/api/articles");
+
+      if (!response.ok) {
+        throw new Error("Impossible de récupérer les articles");
+      }
+
+      const articles = await response.json();
+
+      liste.replaceChildren();
+
+      message.textContent = articles.length === 0
+        ? "Aucun article pour le moment."
+        : "";
+
+      for (const article of articles) {
+        const element = document.createElement("li");
+
+        const texte = document.createElement("span");
+        texte.textContent = article.title + " : " + article.content + " ";
+
+        const modifier = document.createElement("button");
+        modifier.textContent = "Modifier";
+        modifier.disabled = operationEnCours;
+
+        modifier.addEventListener("click", () => {
+          idEnModification = article.id;
+          titre.value = article.title;
+          contenu.value = article.content;
+          enregistrer.textContent = "Enregistrer les modifications";
+          annuler.hidden = false;
+          titre.focus();
+        });
+
+        const supprimer = document.createElement("button");
+        supprimer.textContent = "Supprimer";
+        supprimer.disabled = operationEnCours;
+
+        supprimer.addEventListener("click", async () => {
+          verrouillerInterface(true);
+
+          try {
+            const response = await fetch(
+              "/api/articles/" + article.id,
+              { method: "DELETE" }
+            );
+
+            if (!response.ok) {
+              throw new Error("Impossible de supprimer cet article");
+            }
+
+            if (idEnModification === article.id) {
+              revenirEnCreation();
+            }
+
+            message.textContent = "Article supprimé. Actualisation...";
+
+            await chargerArticles();
+          } catch (error) {
+            message.textContent = error.message;
+            console.error(error);
+          } finally {
+            verrouillerInterface(false);
+          }
+        });
+
+        element.appendChild(texte);
+        element.appendChild(modifier);
+        element.appendChild(supprimer);
+        liste.appendChild(element);
+      }
+    }
+
+    annuler.addEventListener("click", revenirEnCreation);
+
+    formulaire.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const modification = idEnModification !== null;
+
+      const url = modification
+        ? "/api/articles/" + idEnModification
+        : "/api/articles";
+
+      const methode = modification ? "PATCH" : "POST";
+
+      verrouillerInterface(true);
+
+      try {
+        const response = await fetch(url, {
+          method: methode,
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            title: titre.value,
+            content: contenu.value
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error("Enregistrement refusé par le serveur");
+        }
+
+        revenirEnCreation();
+        message.textContent = "Article enregistré. Actualisation...";
+
+        await chargerArticles();
+      } catch (error) {
+        message.textContent = error.message;
+        console.error(error);
+      } finally {
+        verrouillerInterface(false);
+      }
+    });
+
+    try {
+      await chargerArticles();
+    } catch (error) {
+      message.textContent = error.message;
+      console.error(error);
+    }
+  </script>
+</body>
+</html>
