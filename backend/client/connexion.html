@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Connexion</title>
+</head>
+<body>
+  <a href="/">Articles</a>
+
+  <h1>Connexion</h1>
+
+  <form id="formulaire">
+    <input
+      id="username"
+      placeholder="Nom d’utilisateur"
+      autocomplete="username"
+      required
+    >
+
+    <input
+      id="password"
+      type="password"
+      placeholder="Mot de passe"
+      autocomplete="current-password"
+      required
+    >
+
+    <button type="submit">Se connecter</button>
+  </form>
+
+  <p id="message"></p>
+
+  <button id="verifier" type="button">Vérifier ma connexion</button>
+  <button id="deconnexion" type="button">Se déconnecter</button>
+
+  <script type="module">
+    const formulaire = document.querySelector("#formulaire");
+    const username = document.querySelector("#username");
+    const password = document.querySelector("#password");
+    const message = document.querySelector("#message");
+    const verifier = document.querySelector("#verifier");
+    const deconnexion = document.querySelector("#deconnexion");
+    const bouton = formulaire.querySelector("button");
+
+    formulaire.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      bouton.disabled = true;
+
+      try {
+        const response = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({
+            username: username.value,
+            password: password.value
+          })
+        });
+
+        const donnees = await response.json();
+
+        if (!response.ok) {
+          throw new Error(donnees.erreur || "Connexion impossible");
+        }
+
+        sessionStorage.setItem("token", donnees.token);
+
+        password.value = "";
+        message.textContent =
+          "Connecté en tant que " + donnees.utilisateur.username;
+      } catch (error) {
+        message.textContent = error.message;
+      } finally {
+        bouton.disabled = false;
+      }
+    });
+
+    verifier.addEventListener("click", async () => {
+      const token = sessionStorage.getItem("token");
+
+      if (!token) {
+        message.textContent = "Connecte-toi d’abord.";
+        return;
+      }
+
+      try {
+        const response = await fetch("/api/auth/me", {
+          headers: {
+            Authorization: "Bearer " + token
+          }
+        });
+
+        const donnees = await response.json();
+
+        if (!response.ok) {
+          if (response.status === 401) {
+            sessionStorage.removeItem("token");
+          }
+
+          throw new Error(donnees.erreur || "Vérification impossible");
+        }
+
+        message.textContent =
+          "Le serveur te reconnaît : " + donnees.username;
+      } catch (error) {
+        message.textContent = error.message;
+      }
+    });
+
+    deconnexion.addEventListener("click", () => {
+      sessionStorage.removeItem("token");
+      message.textContent = "Déconnecté dans cet onglet.";
+    });
+  </script>
+</body>
+</html>

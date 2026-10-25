@@ -25,6 +25,16 @@ Article.init(
       validate: {
         isDate: true
       }
+    },
+    authorId: {
+      type: DataTypes.UUID,
+      allowNull: true,
+      references: {
+        model: "Users",
+        key: "id"
+      },
+      onUpdate: "CASCADE",
+      onDelete: "SET NULL"
     }
   },
   {

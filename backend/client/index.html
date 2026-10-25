@@ -6,11 +6,17 @@
   <title>Mes articles</title>
 </head>
 <body>
+  <nav>
+    <a href="/connexion.html">Connexion</a>
+    <a href="/utilisateurs.html">Utilisateurs</a>
+  </nav>
+
   <h1>Mes articles</h1>
 
   <form id="formulaire">
     <input id="titre" placeholder="Titre" required>
     <textarea id="contenu" placeholder="Contenu" required></textarea>
+
     <button id="enregistrer" type="submit">Créer l’article</button>
     <button id="annuler" type="button" hidden>Annuler</button>
   </form>
@@ -29,6 +35,44 @@
 
     let idEnModification = null;
     let operationEnCours = false;
+
+    function entetesAuthentification() {
+      const token = sessionStorage.getItem("token");
+
+      if (!token) {
+        throw new Error("Connecte-toi avant de réaliser cette action.");
+      }
+
+      return {
+        Authorization: "Bearer " + token
+      };
+    }
+
+    async function verifierReponse(response) {
+      if (response.ok) return;
+
+      if (response.status === 401) {
+        sessionStorage.removeItem("token");
+
+        throw new Error(
+          "Connexion nécessaire ou expirée. Reconnecte-toi."
+        );
+      }
+
+      let texte = "Erreur du serveur : " + response.status;
+
+      try {
+        const donnees = await response.json();
+
+        if (typeof donnees.erreur === "string") {
+          texte = donnees.erreur;
+        }
+      } catch {
+        // Certaines réponses ne contiennent pas de JSON.
+      }
+
+      throw new Error(texte);
+    }
 
     function revenirEnCreation() {
       idEnModification = null;
@@ -52,9 +96,7 @@
     async function chargerArticles() {
       const response = await fetch("/api/articles");
 
-      if (!response.ok) {
-        throw new Error("Impossible de récupérer les articles");
-      }
+      await verifierReponse(response);
 
       const articles = await response.json();
 
@@ -78,6 +120,7 @@
           idEnModification = article.id;
           titre.value = article.title;
           contenu.value = article.content;
+
           enregistrer.textContent = "Enregistrer les modifications";
           annuler.hidden = false;
           titre.focus();
@@ -93,19 +136,19 @@
           try {
             const response = await fetch(
               "/api/articles/" + article.id,
-              { method: "DELETE" }
+              {
+                method: "DELETE",
+                headers: entetesAuthentification()
+              }
             );
 
-            if (!response.ok) {
-              throw new Error("Impossible de supprimer cet article");
-            }
+            await verifierReponse(response);
 
             if (idEnModification === article.id) {
               revenirEnCreation();
             }
 
             message.textContent = "Article supprimé. Actualisation...";
-
             await chargerArticles();
           } catch (error) {
             message.textContent = error.message;
@@ -118,6 +161,7 @@
         element.appendChild(texte);
         element.appendChild(modifier);
         element.appendChild(supprimer);
+
         liste.appendChild(element);
       }
     }
@@ -141,6 +185,7 @@
         const response = await fetch(url, {
           method: methode,
           headers: {
+            ...entetesAuthentification(),
             "Content-Type": "application/json"
           },
           body: JSON.stringify({
@@ -149,9 +194,7 @@
           })
         });
 
-        if (!response.ok) {
-          throw new Error("Enregistrement refusé par le serveur");
-        }
+        await verifierReponse(response);
 
         revenirEnCreation();
         message.textContent = "Article enregistré. Actualisation...";

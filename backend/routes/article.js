@@ -1,68 +1,117 @@
 import { Router } from "express";
 import Article from "../models/article.js";
+import authentification from "../middlewares/authentification.js";
 
 const router = new Router();
 
-// Lire tous les articles
-router.get("", async (req, res) => {
-  const articles = await Article.findAll();
-  res.json(articles);
-});
+function gererErreur(error, res) {
+  if (error.name === "SequelizeValidationError") {
+    return res.status(422).json({
+      erreur: error.message
+    });
+  }
 
-// Créer un article
-router.post("", async (req, res) => {
+  console.error(error);
+  res.sendStatus(500);
+}
+
+// Lire tous les articles : accès public
+router.get("", async (req, res) => {
   try {
-    const article = await Article.create(req.body);
-    res.status(201).json(article);
+    const articles = await Article.findAll();
+    res.json(articles);
   } catch (error) {
-    if (error.name === "SequelizeValidationError") {
-      res.status(422).json({ erreur: error.message });
-    } else {
-      console.error(error);
-      res.sendStatus(500);
-    }
+    gererErreur(error, res);
   }
 });
 
-// Lire un article
-router.get("/:id", async (req, res) => {
-  const article = await Article.findByPk(req.params.id);
-
-  if (!article) return res.sendStatus(404);
-
-  res.json(article);
-});
-
-// Modifier un article
-router.patch("/:id", async (req, res) => {
+// Créer : le serveur attribue le créateur
+router.post("", authentification, async (req, res) => {
   try {
-    const [, [article]] = await Article.update(req.body, {
-      where: { id: req.params.id },
-      returning: true
+    const { title, content } = req.body ?? {};
+
+    const article = await Article.create({
+      title,
+      content,
+      authorId: req.utilisateur.id
     });
 
-    if (!article) return res.sendStatus(404);
+    res.status(201).json(article);
+  } catch (error) {
+    gererErreur(error, res);
+  }
+});
+
+// Lire un article : accès public
+router.get("/:id", async (req, res) => {
+  try {
+    const article = await Article.findByPk(req.params.id);
+
+    if (!article) {
+      return res.sendStatus(404);
+    }
 
     res.json(article);
   } catch (error) {
-    if (error.name === "SequelizeValidationError") {
-      res.status(422).json({ erreur: error.message });
-    } else {
-      console.error(error);
-      res.sendStatus(500);
-    }
+    gererErreur(error, res);
   }
 });
 
-// Supprimer un article
-router.delete("/:id", async (req, res) => {
-  const nbDeleted = await Article.destroy({
-    where: { id: req.params.id }
-  });
+// Modifier : uniquement le créateur
+router.patch("/:id", authentification, async (req, res) => {
+  try {
+    const article = await Article.findByPk(req.params.id);
 
-  if (!nbDeleted) return res.sendStatus(404);
+    if (!article) {
+      return res.sendStatus(404);
+    }
 
-  res.sendStatus(204);
+    if (article.authorId !== req.utilisateur.id) {
+      return res.status(403).json({
+        erreur: "Seul le créateur peut modifier cet article"
+      });
+    }
+
+    const modifications = {};
+    const donnees = req.body ?? {};
+
+    if (donnees.title !== undefined) {
+      modifications.title = donnees.title;
+    }
+
+    if (donnees.content !== undefined) {
+      modifications.content = donnees.content;
+    }
+
+    await article.update(modifications);
+
+    res.json(article);
+  } catch (error) {
+    gererErreur(error, res);
+  }
+});
+
+// Supprimer : uniquement le créateur
+router.delete("/:id", authentification, async (req, res) => {
+  try {
+    const article = await Article.findByPk(req.params.id);
+
+    if (!article) {
+      return res.sendStatus(404);
+    }
+
+    if (article.authorId !== req.utilisateur.id) {
+      return res.status(403).json({
+        erreur: "Seul le créateur peut supprimer cet article"
+      });
+    }
+
+    await article.destroy();
+
+    res.sendStatus(204);
+  } catch (error) {
+    gererErreur(error, res);
+  }
 });
 
 export default router;

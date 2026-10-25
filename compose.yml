@@ -9,6 +9,7 @@ services:
       - "3000:3000"
     environment:
       DATABASE_URL: postgres://user:password@database/db_name
+      JWT_SECRET: cle-de-developpement-bic2-a-changer
   database:
     image: postgres:17-alpine
     volumes:
