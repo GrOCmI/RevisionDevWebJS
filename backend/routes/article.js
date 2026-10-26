@@ -15,10 +15,15 @@ function gererErreur(error, res) {
   res.sendStatus(500);
 }
 
-// Lire tous les articles : accès public
+// Lire les articles avec des filtres : accès public
 router.get("", async (req, res) => {
   try {
-    const articles = await Article.findAll();
+    const { page, itemsPerPage, sort, ...filters } = req.query;
+
+    const articles = await Article.findAll({
+      where: filters
+    });
+
     res.json(articles);
   } catch (error) {
     gererErreur(error, res);
