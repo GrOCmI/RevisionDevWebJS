@@ -15,13 +15,27 @@ function gererErreur(error, res) {
   res.sendStatus(500);
 }
 
-// Lire les articles avec des filtres : accès public
+// Lire les articles avec filtres et tri : accès public
 router.get("", async (req, res) => {
   try {
     const { page, itemsPerPage, sort, ...filters } = req.query;
 
+    const otherParams = {};
+    if (page) {
+      otherParams.offset = (page - 1) * Number(itemsPerPage);
+      otherParams.limit = Number(itemsPerPage);
+    }
+
+    if (sort) {
+      const direction = sort.startsWith("-") ? "DESC" : "ASC";
+      const key = sort.startsWith("-") ? sort.slice(1) : sort;
+
+      otherParams.order = [[key, direction]];
+    }
+
     const articles = await Article.findAll({
-      where: filters
+      where: filters,
+      ...otherParams
     });
 
     res.json(articles);

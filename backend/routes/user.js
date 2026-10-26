@@ -12,10 +12,35 @@ function utilisateurPublic(user) {
   };
 }
 
-// Lire tous les utilisateurs
+// Lire les utilisateurs avec filtres, tri et pagination
 router.get("", async (req, res) => {
-  const users = await User.findAll();
-  res.json(users.map(utilisateurPublic));
+  try {
+    const { page, itemsPerPage, sort, ...filters } = req.query;
+
+    const otherParams = {};
+
+    if (page) {
+      otherParams.offset = (page - 1) * Number(itemsPerPage);
+      otherParams.limit = Number(itemsPerPage);
+    }
+
+    if (sort) {
+      const direction = sort.startsWith("-") ? "DESC" : "ASC";
+      const key = sort.startsWith("-") ? sort.slice(1) : sort;
+
+      otherParams.order = [[key, direction]];
+    }
+
+    const users = await User.findAll({
+      where: filters,
+      ...otherParams
+    });
+
+    res.json(users.map(utilisateurPublic));
+  } catch (error) {
+    console.error(error);
+    res.sendStatus(500);
+  }
 });
 
 // Créer un utilisateur
